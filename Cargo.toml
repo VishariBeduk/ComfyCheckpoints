@@ -1,0 +1,20 @@
+[package]
+name = "comfy-checkpoints"
+version = "0.1.0"
+edition = "2021"
+description = "Identify model files (safetensors, GGUF, PyTorch): checkpoint, LoRA, VAE, embedding, ... (Rust + Slint)"
+
+[[bin]]
+name = "comfy-checkpoints"
+path = "src/main.rs"
+
+[dependencies]
+slint      = "1"
+rfd        = "0.15"
+serde_json = { version = "1", features = ["preserve_order"] }
+zip        = { version = "2", default-features = false, features = ["deflate"] }  # newer PyTorch files are zip archives
+arboard    = { version = "3", features = ["wayland-data-control"] }
+anyhow     = "1"
+
+[build-dependencies]
+slint-build = "1"

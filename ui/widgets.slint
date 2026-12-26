@@ -1,0 +1,497 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export struct TreeItem {
+    name: string,
+    depth: int,
+    expanded: bool,
+    expandable: bool,
+    hidden: bool,
+    is-file: bool,
+}
+
+export struct FileItem {
+    name: string,
+    folder: string,
+    kind: string,
+    detail: string,
+    color: color,
+    base: string,
+    format: string,
+    precision: string,
+    size: string,
+    warning: bool,
+}
+
+// Column widths shared by the list header and its rows (the name takes the rest).
+export global Columns {
+    out property <length> kind: 200px;
+    out property <length> base: 170px;
+    out property <length> format: 95px;
+    out property <length> precision: 90px;
+    out property <length> size: 75px;
+}
+
+// Small triangle; drawn, because not every UI font has arrow characters.
+// direction: 0 right, 1 down, 2 up
+component Arrow inherits Path {
+    in property <int> direction;
+    width: 8px;
+    height: 8px;
+    viewbox-width: 8;
+    viewbox-height: 8;
+    commands: root.direction == 0 ? "M 2 0 L 7 4 L 2 8 Z" : root.direction == 1 ? "M 0 2 L 8 2 L 4 7 Z" : "M 0 6 L 8 6 L 4 1 Z";
+}
+
+// Clickable column heading.
+export component HeaderCell inherits Rectangle {
+    in property <string> text;
+    in property <int> column;
+    in property <int> sort-column;
+    in property <bool> descending;
+    in property <TextHorizontalAlignment> align: left;
+    callback clicked(int);
+    if root.column == root.sort-column: Arrow {
+        x: root.align == TextHorizontalAlignment.right ? parent.width - label.preferred-width - 14px : label.preferred-width + 6px;
+        direction: root.descending ? 1 : 2;
+        fill: Theme.accent-light;
+    }
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: ta.has-hover || root.column == root.sort-column ? Theme.text : Theme.text-dim;
+        font-size: 12px;
+        horizontal-alignment: root.align;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(root.column); }
+    }
+}
+
+component Cell inherits Text {
+    color: Theme.text-dim;
+    font-size: 12px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// One file in the list.
+export component FileRow inherits Rectangle {
+    in property <FileItem> item;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+    callback menu(int);
+
+    height: Theme.row-height;
+
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "Copy path";
+                activated => { root.menu(0); }
+            }
+            MenuItem {
+                title: "Open in file manager";
+                activated => { root.menu(1); }
+            }
+        }
+
+        Rectangle {
+            x: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 2px;
+            border-radius: 6px;
+            background: root.selected ? (root.focused ? Theme.accent-strong : Theme.accent-soft) : ta.has-hover ? Theme.hover : transparent;
+
+            ta := TouchArea { clicked => { root.clicked(); } }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 14px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 80px;
+                    spacing: 8px;
+                    if root.item.warning: Text {
+                        text: "⚠";
+                        color: Theme.folder;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.item.name;
+                        color: Theme.text;
+                        font-size: Theme.font-size;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 40px;
+                        horizontal-stretch: 0;
+                    }
+                    Text {
+                        text: root.item.folder;
+                        color: Theme.text-faint;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                    }
+                }
+                HorizontalLayout {
+                    width: Columns.kind;
+                    spacing: 6px;
+                    Text {
+                        text: root.item.kind;
+                        color: root.item.color;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Cell {
+                        text: root.item.detail;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                    }
+                }
+                Cell { width: Columns.base; text: root.item.base; color: Theme.text; }
+                Cell { width: Columns.format; text: root.item.format; }
+                Cell { width: Columns.precision; text: root.item.precision; }
+                Cell { width: Columns.size; text: root.item.size; horizontal-alignment: right; }
+            }
+        }
+    }
+}
+
+// Pill-shaped group of mutually exclusive buttons.
+export component SegmentedControl inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    callback changed(int);
+
+    height: 30px;
+    border-radius: self.height / 2;
+    background: Theme.bg-bottom;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for item[i] in root.items: Rectangle {
+            min-width: label.preferred-width + 24px;
+            horizontal-stretch: 1;
+            border-radius: self.height / 2;
+            background: i == root.current ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
+            animate background { duration: 120ms; }
+            label := Text {
+                text: item;
+                font-size: 12px;
+                font-weight: i == root.current ? 600 : 400;
+                color: i == root.current ? #ffffff : Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.current != i) {
+                        root.current = i;
+                        root.changed(i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Draggable vertical gap between two panes side by side.
+export component Splitter inherits Rectangle {
+    in-out property <length> target;
+    in property <length> min-value: 150px;
+    in property <length> max-value: 2000px;
+    width: 10px;
+
+    Rectangle {
+        width: 3px;
+        height: 48px;
+        border-radius: 1.5px;
+        background: ta.pressed ? Theme.accent : ta.has-hover ? Theme.text-faint : transparent;
+        animate background { duration: 150ms; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: col-resize;
+        moved => {
+            if (self.pressed) {
+                root.target = max(root.min-value, min(root.max-value, root.target + self.mouse-x - self.pressed-x));
+            }
+        }
+    }
+}
+
+// Draggable horizontal gap between two stacked panes.
+export component VSplitter inherits Rectangle {
+    in-out property <length> target;
+    in property <length> min-value: 100px;
+    in property <length> max-value: 2000px;
+    height: 10px;
+
+    Rectangle {
+        height: 3px;
+        width: 48px;
+        border-radius: 1.5px;
+        background: ta.pressed ? Theme.accent : ta.has-hover ? Theme.text-faint : transparent;
+        animate background { duration: 150ms; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: row-resize;
+        moved => {
+            if (self.pressed) {
+                root.target = max(root.min-value, min(root.max-value, root.target + self.mouse-y - self.pressed-y));
+            }
+        }
+    }
+}
+
+component FolderIcon inherits Rectangle {
+    in property <color> tint: Theme.folder;
+    width: 16px;
+    height: 13px;
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 7px;
+        height: 4px;
+        border-radius: 1.5px;
+        background: root.tint.darker(15%);
+    }
+    Rectangle {
+        x: 0;
+        y: 2px;
+        width: 16px;
+        height: 11px;
+        border-radius: 2.5px;
+        background: root.tint;
+    }
+}
+
+// Stacked layers glyph for model files.
+component ModelIcon inherits Rectangle {
+    width: 14px;
+    height: 14px;
+    Path {
+        width: 14px;
+        height: 14px;
+        viewbox-width: 14;
+        viewbox-height: 14;
+        fill: Theme.accent-light;
+        commands: "M 7 1 L 13 4.2 L 7 7.4 L 1 4.2 Z M 1 6.6 L 7 9.8 L 13 6.6 L 13 8 L 7 11.2 L 1 8 Z M 1 9.6 L 7 12.8 L 13 9.6 L 13 10.8 L 7 14 L 1 10.8 Z";
+    }
+}
+
+export component TreeRow inherits Rectangle {
+    in property <TreeItem> item;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+    callback toggle();
+    callback menu(int);
+
+    height: Theme.row-height;
+
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "Copy path";
+                activated => { root.menu(0); }
+            }
+            MenuItem {
+                title: "Open in file manager";
+                activated => { root.menu(1); }
+            }
+        }
+
+        Rectangle {
+            x: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 2px;
+            border-radius: 6px;
+            background: root.selected ? (root.focused ? Theme.accent-strong : Theme.accent-soft) : ta.has-hover ? Theme.hover : transparent;
+
+            ta := TouchArea {
+                clicked => { root.clicked(); }
+                double-clicked => { root.toggle(); }
+            }
+
+            HorizontalLayout {
+                padding-left: 4px + root.item.depth * 16px;
+                padding-right: 8px;
+                spacing: 6px;
+
+                Rectangle {
+                    width: 16px;
+                    if root.item.expandable: Arrow {
+                        direction: root.item.expanded ? 1 : 0;
+                        fill: chevron-ta.has-hover ? Theme.text : Theme.text-dim;
+                    }
+                    chevron-ta := TouchArea {
+                        clicked => { root.toggle(); }
+                    }
+                }
+
+                Rectangle {
+                    width: 16px;
+                    if !root.item.is-file: FolderIcon {
+                        opacity: root.item.hidden ? 0.45 : 1.0;
+                    }
+                    if root.item.is-file: ModelIcon { }
+                }
+
+                Text {
+                    text: root.item.name;
+                    color: root.item.hidden ? Theme.text-faint : Theme.text;
+                    font-size: Theme.font-size;
+                    font-weight: root.selected ? 600 : 400;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}
+
+// Rounded surface for a pane with a header bar.
+export component PaneCard inherits Rectangle {
+    in property <bool> active;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    clip: true;
+    @children
+    // Border drawn last so the header and lists don't paint over it.
+    Rectangle {
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: root.active ? Theme.accent.with-alpha(0.5) : Theme.border;
+        animate border-color { duration: 150ms; }
+    }
+}
+
+// Header bar of a pane: title on the left, @children on the right.
+export component PaneHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    height: 44px;
+    background: Theme.surface-header;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 10px;
+        spacing: 10px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.subtitle;
+            color: Theme.text-faint;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        @children
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+// Read-only, selectable, scrollable text (mouse drag / Shift+arrows select,
+// Ctrl+A / Ctrl+C or the context menu copy). Plain keys without Ctrl/Shift are
+// handed to `passthrough` so the app's keyboard navigation keeps working.
+export component SelectableText inherits Rectangle {
+    in property <string> text;
+    in property <bool> mono;
+    in property <bool> wrap: true;
+    in property <length> font-size: Theme.font-size;
+    in property <length> pad-x: 16px;
+    in property <length> pad-y: 12px;
+    callback passthrough(KeyEvent) -> EventResult;
+
+    public function scroll-to-top() {
+        scroll.content-y = 0;
+        scroll.content-x = 0;
+    }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "Copy";
+                activated => { input.copy(); }
+            }
+            MenuItem {
+                title: "Select all";
+                activated => { input.select-all(); }
+            }
+        }
+
+        scroll := ScrollView {
+            content-width: root.wrap ? self.visible-width : max(self.visible-width, input.preferred-width + 2 * root.pad-x);
+            content-height: max(self.visible-height, input.preferred-height + 2 * root.pad-y);
+
+            input := TextInput {
+                x: root.pad-x;
+                y: root.pad-y;
+                width: parent.width - 2 * root.pad-x;
+                height: max(self.preferred-height, parent.height - 2 * root.pad-y);
+                text: root.text;
+                read-only: true;
+                single-line: false;
+                wrap: root.wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
+                font-family: root.mono ? Theme.mono-font : "";
+                font-size: root.font-size;
+                color: Theme.text;
+                selection-background-color: Theme.accent-strong;
+                selection-foreground-color: Theme.text;
+                page-height: scroll.visible-height;
+
+                key-pressed(event) => {
+                    if (!event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
+                        return root.passthrough(event);
+                    }
+                    return reject;
+                }
+            }
+        }
+    }
+}
+
+// Small borderless header button.
+export component GhostButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 26px;
+    width: label.preferred-width + 22px;
+    border-radius: 7px;
+    background: ta.pressed ? Theme.accent-soft : ta.has-hover ? Theme.hover : transparent;
+    border-width: 1px;
+    border-color: Theme.border;
+    label := Text {
+        text: root.text;
+        color: ta.has-hover ? Theme.text : Theme.text-dim;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
